@@ -1,0 +1,146 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated branch recovery officer or admin profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["branch_admin", "recovery_officer"] },
+        "branchCode": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "branchCode", "createdAt", "updatedAt"]
+    },
+    "AccountCasework": {
+      "title": "AccountCasework",
+      "description": "Editable recovery casework, suit file, CGTMSE, seizure assignment, and AI recommendations for an SMA or NPA account",
+      "type": "object",
+      "properties": {
+        "accountNo": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioType": { "type": "string", "enum": ["NPA", "SMA"] },
+        "borrowerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "followUpStatus": { "type": "string", "enum": ["Pending", "Contacted", "PTP_Active", "Legal_Initiated", "Seizure_Assigned", "Settled", "Closed"] },
+        "presentStatus": { "type": "string", "enum": ["Active_Recoverable", "Wilful_Defaulter", "Borrower_Deceased", "Legal_Heirs_Taken_Over", "Asset_Sold_Alienated", "Absconding_Untraceable", "Unit_Closed_Defunct", "OTS_In_Process", "Restructured_Upgraded", "Write_Off_Recommended", "Other"] },
+        "presentStatusNotes": { "type": "string", "maxLength": 400 },
+        "repaymentDetails": { "type": "object" },
+        "commitmentSummary": { "type": "string", "maxLength": 1000 },
+        "ptpDate": { "type": "string", "maxLength": 32 },
+        "ptpAmount": { "type": "number" },
+        "nextFollowUpDate": { "type": "string", "maxLength": 32 },
+        "contactPhoneOverride": { "type": "string", "maxLength": 32 },
+        "contactEmailOverride": { "type": "string", "maxLength": 160 },
+        "autoCadence": { "type": "string", "enum": ["None", "Daily", "Weekly", "Fortnightly"] },
+        "autoChannels": { "type": "array" },
+        "suitFile": { "type": "object" },
+        "cgtmse": { "type": "object" },
+        "seizureTracking": { "type": "object" },
+        "aiRecommendation": { "type": "object" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountNo", "portfolioType", "borrowerName", "followUpStatus", "autoCadence", "autoChannels", "suitFile", "cgtmse", "seizureTracking", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "OutreachLog": {
+      "title": "OutreachLog",
+      "description": "Tracked multi-channel follow-up, email, legal notice, and seizure notice dispatch log",
+      "type": "object",
+      "properties": {
+        "accountNo": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "portfolioType": { "type": "string", "enum": ["NPA", "SMA"] },
+        "borrowerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "channel": { "type": "string", "enum": ["IVR", "SMS", "WhatsApp", "Email", "Notice"] },
+        "noticeType": { "type": "string", "enum": ["None", "Recall_Notice", "Legal_Notice", "SARFAESI_13_2", "Seizure_Notice_13_4", "Lok_Adalat", "Revenue_Recovery", "Civil_Suit_Intimation"] },
+        "recipientContact": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "messageBody": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "deliveryStatus": { "type": "string", "enum": ["Queued", "Sent", "Delivered", "Read", "Served", "Responded", "Failed"] },
+        "noticeStatus": { "type": "string", "enum": ["Not_Applicable", "Drafted", "Printed", "Dispatched", "Served", "Acknowledged", "Executed", "Expired"] },
+        "assignedAgentId": { "type": "string", "maxLength": 128 },
+        "assignedAgentName": { "type": "string", "maxLength": 160 },
+        "isAutoFollowUp": { "type": "boolean" },
+        "cadenceFrequency": { "type": "string", "enum": ["None", "Daily", "Weekly", "Fortnightly"] },
+        "sentAtIso": { "type": "string", "maxLength": 40 },
+        "deliveryNote": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountNo", "portfolioType", "borrowerName", "channel", "noticeType", "subject", "messageBody", "deliveryStatus", "noticeStatus", "isAutoFollowUp", "cadenceFrequency", "sentAtIso", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "EmpanelledPerson": {
+      "title": "EmpanelledPerson",
+      "description": "Empanelled advocate, valuer, SARFAESI valuer, recovery/seizure agent, or branch employee with prescribed fees and incentives",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Advocate", "DRT_Advocate", "High_Court_Advocate", "Valuer", "SARFAESI_Valuer", "Recovery_Seizure_Agent", "Employee"] },
+        "empanelmentCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "jurisdiction": { "type": "string", "maxLength": 160 },
+        "prescribedBaseFee": { "type": "number" },
+        "suitOrSeizureCharge": { "type": "number" },
+        "incentiveRatePct": { "type": "number" },
+        "incentiveFlatBonus": { "type": "number" },
+        "incentiveNotes": { "type": "string", "maxLength": 400 },
+        "isActive": { "type": "boolean" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "empanelmentCode", "phone", "prescribedBaseFee", "suitOrSeizureCharge", "incentiveRatePct", "incentiveFlatBonus", "isActive", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "AssignmentCharge": {
+      "title": "AssignmentCharge",
+      "description": "Work assignment and charges paid vs yet-to-pay ledger for empanelled persons against an NPA/SMA account",
+      "type": "object",
+      "properties": {
+        "personId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "personCategory": { "type": "string", "enum": ["Advocate", "DRT_Advocate", "High_Court_Advocate", "Valuer", "SARFAESI_Valuer", "Recovery_Seizure_Agent", "Employee"] },
+        "accountNo": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "borrowerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "taskType": { "type": "string", "enum": ["Suit_Filing", "Seizure_Execution", "Asset_Valuation", "Legal_Notice", "Recovery_FollowUp"] },
+        "prescribedFee": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "incentiveAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Partially_Paid", "Paid"] },
+        "workStatus": { "type": "string", "enum": ["Assigned", "In_Progress", "Completed", "Closed"] },
+        "assignedDateIso": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["personId", "personName", "personCategory", "accountNo", "borrowerName", "taskType", "prescribedFee", "additionalCharges", "paidAmount", "incentiveAmount", "paymentStatus", "workStatus", "assignedDateIso", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to owner or branch admin"
+    },
+    "/account_casework/{caseId}": {
+      "schema": { "$ref": "#/entities/AccountCasework" },
+      "description": "Account-level recovery casework, suit files, CGTMSE claims, seizure status, and AI recommendations"
+    },
+    "/outreach_logs/{logId}": {
+      "schema": { "$ref": "#/entities/OutreachLog" },
+      "description": "Delivery and notice tracking registry for IVR, SMS, WhatsApp, Email, Legal Notices, and Seizure Notices"
+    },
+    "/empanelled_persons/{personId}": {
+      "schema": { "$ref": "#/entities/EmpanelledPerson" },
+      "description": "Admin-managed directory of advocates, valuers, seizure/recovery agents, and staff"
+    },
+    "/assignment_charges/{chargeId}": {
+      "schema": { "$ref": "#/entities/AssignmentCharge" },
+      "description": "Prescribed fees, suit/seizure charges paid vs yet-to-pay, and incentive payouts"
+    }
+  }
+}

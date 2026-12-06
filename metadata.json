@@ -1,0 +1,6 @@
+{
+  "name": "Aegis Credit Recovery & Legal Suite",
+  "description": "Executive SMA & NPA loan recovery command center with AI legal strategy, printable legal and seizure notices, seizure agent assignment, delivery registry, suit file and CGTMSE tracking, and empanelled admin controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

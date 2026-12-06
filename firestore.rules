@@ -1,0 +1,466 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection validation probe
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Pillar 3: Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'manjuv.cb@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 10000000000;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'branchCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'branchCode', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['branch_admin', 'recovery_officer']
+        && data.branchCode is string && data.branchCode.size() >= 1 && data.branchCode.size() <= 16
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSuitFileMap(m) {
+      return m is map
+        && m.keys().hasOnly([
+          'suitFiled', 'caseNumber', 'filingCourt', 'advocateId', 'advocateName',
+          'suitStatus', 'courtFeePrescribed', 'courtFeePaid',
+          'advocateFeePrescribed', 'advocateFeePaid', 'otherSuitCharges',
+          'suitFilingDate', 'nextHearingDate', 'remarks'
+        ])
+        && (!('suitFiled' in m) || m.suitFiled is bool)
+        && isValidOptionalString(m, 'caseNumber', 80)
+        && isValidOptionalString(m, 'filingCourt', 120)
+        && isValidOptionalString(m, 'advocateId', 128)
+        && isValidOptionalString(m, 'advocateName', 140)
+        && isValidOptionalString(m, 'suitStatus', 60)
+        && (!('courtFeePrescribed' in m) || isValidNonNegNumber(m.courtFeePrescribed))
+        && (!('courtFeePaid' in m) || isValidNonNegNumber(m.courtFeePaid))
+        && (!('advocateFeePrescribed' in m) || isValidNonNegNumber(m.advocateFeePrescribed))
+        && (!('advocateFeePaid' in m) || isValidNonNegNumber(m.advocateFeePaid))
+        && (!('otherSuitCharges' in m) || isValidNonNegNumber(m.otherSuitCharges))
+        && isValidOptionalString(m, 'suitFilingDate', 32)
+        && isValidOptionalString(m, 'nextHearingDate', 32)
+        && isValidOptionalString(m, 'remarks', 600);
+    }
+
+    function isValidCgtmseMap(m) {
+      return m is map
+        && m.keys().hasOnly([
+          'isCovered', 'guaranteeNumber', 'claimIntimationDate', 'claimStatus',
+          'claimAmount', 'claimDetails', 'claimReceiptAmount', 'claimReceiptDate', 'refundAmount'
+        ])
+        && (!('isCovered' in m) || m.isCovered is bool)
+        && isValidOptionalString(m, 'guaranteeNumber', 80)
+        && isValidOptionalString(m, 'claimIntimationDate', 32)
+        && isValidOptionalString(m, 'claimStatus', 60)
+        && (!('claimAmount' in m) || isValidNonNegNumber(m.claimAmount))
+        && isValidOptionalString(m, 'claimDetails', 600)
+        && (!('claimReceiptAmount' in m) || isValidNonNegNumber(m.claimReceiptAmount))
+        && isValidOptionalString(m, 'claimReceiptDate', 32)
+        && (!('refundAmount' in m) || isValidNonNegNumber(m.refundAmount));
+    }
+
+    function isValidSeizureMap(m) {
+      return m is map
+        && m.keys().hasOnly([
+          'seizureStatus', 'assignedAgentId', 'assignedAgentName',
+          'seizureNoticeId', 'seizureDate', 'assetDetails',
+          'agentFeePrescribed', 'agentFeePaid', 'seizureRemarks'
+        ])
+        && isValidOptionalString(m, 'seizureStatus', 60)
+        && isValidOptionalString(m, 'assignedAgentId', 128)
+        && isValidOptionalString(m, 'assignedAgentName', 140)
+        && isValidOptionalString(m, 'seizureNoticeId', 128)
+        && isValidOptionalString(m, 'seizureDate', 32)
+        && isValidOptionalString(m, 'assetDetails', 400)
+        && (!('agentFeePrescribed' in m) || isValidNonNegNumber(m.agentFeePrescribed))
+        && (!('agentFeePaid' in m) || isValidNonNegNumber(m.agentFeePaid))
+        && isValidOptionalString(m, 'seizureRemarks', 600);
+    }
+
+    function isValidAiMap(m) {
+      return m is map
+        && m.keys().hasOnly([
+          'recommendedAction', 'priorityTier', 'priorityScore',
+          'legalForum', 'rationale', 'actionSteps', 'generatedAt'
+        ])
+        && isValidOptionalString(m, 'recommendedAction', 140)
+        && isValidOptionalString(m, 'priorityTier', 40)
+        && (!('priorityScore' in m) || (m.priorityScore is int || m.priorityScore is float))
+        && isValidOptionalString(m, 'legalForum', 120)
+        && isValidOptionalString(m, 'rationale', 1500)
+        && (!('actionSteps' in m) || (m.actionSteps is list && m.actionSteps.size() <= 8))
+        && isValidOptionalString(m, 'generatedAt', 40);
+    }
+
+    function isValidRepaymentMap(m) {
+      return m is map
+        && m.keys().hasOnly([
+          'repaymentStatus', 'totalRepaidAmount', 'lastPaymentDate', 'lastPaymentAmount',
+          'isOtsApplicable', 'otsApprovalRef', 'otsSanctionDate', 'otsSanctionAmount',
+          'otsSpotPayment', 'otsSpotPaidDate', 'otsBalanceAmount', 'otsBalanceDueDate',
+          'repaymentRemarks'
+        ])
+        && (!('repaymentStatus' in m) || m.repaymentStatus in [
+          'No_Recovery', 'Partial_Repayment', 'OTS_Proposed', 'OTS_Sanctioned',
+          'OTS_In_Default', 'Full_Settled_Closed', 'Upgraded_Regularized'
+        ])
+        && (!('totalRepaidAmount' in m) || isValidNonNegNumber(m.totalRepaidAmount))
+        && isValidOptionalString(m, 'lastPaymentDate', 32)
+        && (!('lastPaymentAmount' in m) || isValidNonNegNumber(m.lastPaymentAmount))
+        && (!('isOtsApplicable' in m) || m.isOtsApplicable is bool)
+        && isValidOptionalString(m, 'otsApprovalRef', 80)
+        && isValidOptionalString(m, 'otsSanctionDate', 32)
+        && (!('otsSanctionAmount' in m) || isValidNonNegNumber(m.otsSanctionAmount))
+        && (!('otsSpotPayment' in m) || isValidNonNegNumber(m.otsSpotPayment))
+        && isValidOptionalString(m, 'otsSpotPaidDate', 32)
+        && (!('otsBalanceAmount' in m) || isValidNonNegNumber(m.otsBalanceAmount))
+        && isValidOptionalString(m, 'otsBalanceDueDate', 32)
+        && isValidOptionalString(m, 'repaymentRemarks', 600);
+    }
+
+    function isValidAccountCasework(data) {
+      return data.keys().hasAll([
+          'accountNo', 'portfolioType', 'borrowerName', 'followUpStatus',
+          'autoCadence', 'autoChannels', 'suitFile', 'cgtmse', 'seizureTracking',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'accountNo', 'portfolioType', 'borrowerName', 'followUpStatus',
+          'presentStatus', 'presentStatusNotes', 'repaymentDetails',
+          'commitmentSummary', 'ptpDate', 'ptpAmount', 'nextFollowUpDate',
+          'contactPhoneOverride', 'contactEmailOverride',
+          'autoCadence', 'autoChannels', 'suitFile', 'cgtmse', 'seizureTracking',
+          'aiRecommendation', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.accountNo)
+        && data.portfolioType in ['NPA', 'SMA']
+        && data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 160
+        && data.followUpStatus in ['Pending', 'Contacted', 'PTP_Active', 'Legal_Initiated', 'Seizure_Assigned', 'Settled', 'Closed']
+        && (!('presentStatus' in data) || data.presentStatus in [
+          'Active_Recoverable', 'Wilful_Defaulter', 'Borrower_Deceased', 'Legal_Heirs_Taken_Over',
+          'Asset_Sold_Alienated', 'Absconding_Untraceable', 'Unit_Closed_Defunct',
+          'OTS_In_Process', 'Restructured_Upgraded', 'Write_Off_Recommended', 'Other'
+        ])
+        && isValidOptionalString(data, 'presentStatusNotes', 400)
+        && (!('repaymentDetails' in data) || isValidRepaymentMap(data.repaymentDetails))
+        && isValidOptionalString(data, 'commitmentSummary', 1000)
+        && isValidOptionalString(data, 'ptpDate', 32)
+        && (!('ptpAmount' in data) || isValidNonNegNumber(data.ptpAmount))
+        && isValidOptionalString(data, 'nextFollowUpDate', 32)
+        && isValidOptionalString(data, 'contactPhoneOverride', 32)
+        && isValidOptionalString(data, 'contactEmailOverride', 160)
+        && data.autoCadence in ['None', 'Daily', 'Weekly', 'Fortnightly']
+        && data.autoChannels is list && data.autoChannels.size() <= 4
+        && (data.autoChannels.size() == 0 || data.autoChannels.hasOnly(['IVR', 'SMS', 'WhatsApp', 'Email']))
+        && isValidSuitFileMap(data.suitFile)
+        && isValidCgtmseMap(data.cgtmse)
+        && isValidSeizureMap(data.seizureTracking)
+        && (!('aiRecommendation' in data) || isValidAiMap(data.aiRecommendation))
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOutreachLog(data) {
+      return data.keys().hasAll([
+          'accountNo', 'portfolioType', 'borrowerName', 'channel', 'noticeType',
+          'subject', 'messageBody', 'deliveryStatus', 'noticeStatus',
+          'isAutoFollowUp', 'cadenceFrequency', 'sentAtIso', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'accountNo', 'portfolioType', 'borrowerName', 'channel', 'noticeType',
+          'recipientContact', 'subject', 'messageBody', 'deliveryStatus', 'noticeStatus',
+          'assignedAgentId', 'assignedAgentName', 'isAutoFollowUp', 'cadenceFrequency',
+          'sentAtIso', 'deliveryNote', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.accountNo)
+        && data.portfolioType in ['NPA', 'SMA']
+        && data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 160
+        && data.channel in ['IVR', 'SMS', 'WhatsApp', 'Email', 'Notice']
+        && data.noticeType in ['None', 'Recall_Notice', 'Legal_Notice', 'SARFAESI_13_2', 'Seizure_Notice_13_4', 'Lok_Adalat', 'Revenue_Recovery', 'Civil_Suit_Intimation']
+        && isValidOptionalString(data, 'recipientContact', 160)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240
+        && data.messageBody is string && data.messageBody.size() >= 1 && data.messageBody.size() <= 8000
+        && data.deliveryStatus in ['Queued', 'Sent', 'Delivered', 'Read', 'Served', 'Responded', 'Failed']
+        && data.noticeStatus in ['Not_Applicable', 'Drafted', 'Printed', 'Dispatched', 'Served', 'Acknowledged', 'Executed', 'Expired']
+        && isValidOptionalString(data, 'assignedAgentId', 128)
+        && isValidOptionalString(data, 'assignedAgentName', 160)
+        && data.isAutoFollowUp is bool
+        && data.cadenceFrequency in ['None', 'Daily', 'Weekly', 'Fortnightly']
+        && data.sentAtIso is string && data.sentAtIso.size() >= 1 && data.sentAtIso.size() <= 40
+        && isValidOptionalString(data, 'deliveryNote', 500)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmpanelledPerson(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'empanelmentCode', 'phone',
+          'prescribedBaseFee', 'suitOrSeizureCharge', 'incentiveRatePct',
+          'incentiveFlatBonus', 'isActive', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'empanelmentCode', 'phone', 'email', 'jurisdiction',
+          'prescribedBaseFee', 'suitOrSeizureCharge', 'incentiveRatePct',
+          'incentiveFlatBonus', 'incentiveNotes', 'isActive', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category in ['Advocate', 'DRT_Advocate', 'High_Court_Advocate', 'Valuer', 'SARFAESI_Valuer', 'Recovery_Seizure_Agent', 'Employee']
+        && data.empanelmentCode is string && data.empanelmentCode.size() >= 1 && data.empanelmentCode.size() <= 64
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 32
+        && isValidOptionalString(data, 'email', 160)
+        && isValidOptionalString(data, 'jurisdiction', 160)
+        && isValidNonNegNumber(data.prescribedBaseFee)
+        && isValidNonNegNumber(data.suitOrSeizureCharge)
+        && isValidNonNegNumber(data.incentiveRatePct) && data.incentiveRatePct <= 100
+        && isValidNonNegNumber(data.incentiveFlatBonus)
+        && isValidOptionalString(data, 'incentiveNotes', 400)
+        && data.isActive is bool
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssignmentCharge(data) {
+      return data.keys().hasAll([
+          'personId', 'personName', 'personCategory', 'accountNo', 'borrowerName',
+          'taskType', 'prescribedFee', 'additionalCharges', 'paidAmount',
+          'incentiveAmount', 'paymentStatus', 'workStatus', 'assignedDateIso',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'personId', 'personName', 'personCategory', 'accountNo', 'borrowerName',
+          'taskType', 'prescribedFee', 'additionalCharges', 'paidAmount',
+          'incentiveAmount', 'paymentStatus', 'workStatus', 'assignedDateIso',
+          'notes', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.personId)
+        && data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 140
+        && data.personCategory in ['Advocate', 'DRT_Advocate', 'High_Court_Advocate', 'Valuer', 'SARFAESI_Valuer', 'Recovery_Seizure_Agent', 'Employee']
+        && isValidId(data.accountNo)
+        && data.borrowerName is string && data.borrowerName.size() >= 1 && data.borrowerName.size() <= 160
+        && data.taskType in ['Suit_Filing', 'Seizure_Execution', 'Asset_Valuation', 'Legal_Notice', 'Recovery_FollowUp']
+        && isValidNonNegNumber(data.prescribedFee)
+        && isValidNonNegNumber(data.additionalCharges)
+        && isValidNonNegNumber(data.paidAmount)
+        && isValidNonNegNumber(data.incentiveAmount)
+        && data.paymentStatus in ['Unpaid', 'Partially_Paid', 'Paid']
+        && data.workStatus in ['Assigned', 'In_Progress', 'Completed', 'Closed']
+        && data.assignedDateIso is string && data.assignedDateIso.size() >= 1 && data.assignedDateIso.size() <= 40
+        && isValidOptionalString(data, 'notes', 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Admins registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerified() && request.auth.uid == adminUid));
+      allow list: if isBootstrapAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isBootstrapAdmin();
+    }
+
+    // PII-isolated User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && (incoming().role == 'recovery_officer' || isBootstrapAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'branchCode', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Account Casework (Suit File, CGTMSE, Seizure Tracking, Follow-ups)
+    match /account_casework/{caseId} {
+      allow get: if isValidId(caseId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isValidId(caseId)
+        && isVerified()
+        && isValidAccountCasework(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(caseId)
+        && isVerified()
+        && isValidAccountCasework(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().accountNo == existing().accountNo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && existing().followUpStatus != 'Closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'followUpStatus', 'presentStatus', 'presentStatusNotes', 'repaymentDetails',
+              'commitmentSummary', 'ptpDate', 'ptpAmount',
+              'nextFollowUpDate', 'contactPhoneOverride', 'contactEmailOverride',
+              'autoCadence', 'autoChannels', 'suitFile', 'cgtmse', 'seizureTracking',
+              'aiRecommendation', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(caseId) && isAdmin();
+    }
+
+    // Outreach, Delivery & Notice Registry
+    match /outreach_logs/{logId} {
+      allow get: if isValidId(logId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isValidId(logId)
+        && isVerified()
+        && isValidOutreachLog(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(logId)
+        && isVerified()
+        && isValidOutreachLog(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().accountNo == existing().accountNo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && existing().noticeStatus != 'Executed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'deliveryStatus', 'noticeStatus', 'assignedAgentId', 'assignedAgentName',
+              'deliveryNote', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Empanelled Directory (Admin Controls)
+    match /empanelled_persons/{personId} {
+      allow get: if isValidId(personId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isValidId(personId)
+        && isVerified()
+        && isValidEmpanelledPerson(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(personId)
+        && isVerified()
+        && isValidEmpanelledPerson(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'empanelmentCode', 'phone', 'email', 'jurisdiction',
+              'prescribedBaseFee', 'suitOrSeizureCharge', 'incentiveRatePct',
+              'incentiveFlatBonus', 'incentiveNotes', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    // Assignment Charges & Fee Ledger
+    match /assignment_charges/{chargeId} {
+      allow get: if isValidId(chargeId) && isVerified() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isValidId(chargeId)
+        && isVerified()
+        && isValidAssignmentCharge(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/empanelled_persons/$(incoming().personId));
+      allow update: if isValidId(chargeId)
+        && isVerified()
+        && isValidAssignmentCharge(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().personId == existing().personId
+        && incoming().accountNo == existing().accountNo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && existing().workStatus != 'Closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'prescribedFee', 'additionalCharges', 'paidAmount', 'incentiveAmount',
+              'paymentStatus', 'workStatus', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(chargeId) && isAdmin();
+    }
+  }
+}
